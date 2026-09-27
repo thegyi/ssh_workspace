@@ -187,6 +187,8 @@ const settings = {
   size: Number(localStorage.getItem("sshws.fontsize")) || 13,
   // File double-click in the SFTP panes: off until enabled in settings.
   dblclick: localStorage.getItem("sshws.dblclick") === "1",
+  // Seconds a stalled file transfer may wait before failing.
+  ftpTimeout: Number(localStorage.getItem("sshws.ftptimeout")) || 300,
 };
 
 function applySettings() {
@@ -206,6 +208,7 @@ document.getElementById("settings-btn").addEventListener("click", async () => {
   f("s-theme").value = settings.theme;
   f("s-size").value = settings.size;
   f("s-dblclick").checked = settings.dblclick;
+  f("s-ftp-timeout").value = settings.ftpTimeout;
   settingsModal.hidden = false;
   if (fontList === null) {
     try {
@@ -236,10 +239,15 @@ document.getElementById("settings-form").addEventListener("submit", (e) => {
   settings.font = f("s-font").value.trim() || "monospace";
   settings.size = Math.min(32, Math.max(8, Number(f("s-size").value) || 13));
   settings.dblclick = f("s-dblclick").checked;
+  settings.ftpTimeout = Math.min(
+    3600,
+    Math.max(30, Number(f("s-ftp-timeout").value) || 300),
+  );
   localStorage.setItem("sshws.theme", settings.theme);
   localStorage.setItem("sshws.font", settings.font);
   localStorage.setItem("sshws.fontsize", String(settings.size));
   localStorage.setItem("sshws.dblclick", settings.dblclick ? "1" : "0");
+  localStorage.setItem("sshws.ftptimeout", String(settings.ftpTimeout));
   applySettings();
   settingsModal.hidden = true;
 });
@@ -1272,7 +1280,12 @@ async function openFtp(host) {
   activateTab(sess);
   let res;
   try {
-    res = await invoke("sftp_open", { hostId: host.id, secret, jumpSecret });
+    res = await invoke("sftp_open", {
+      hostId: host.id,
+      secret,
+      jumpSecret,
+      timeoutSecs: settings.ftpTimeout,
+    });
   } catch (err) {
     const d = document.createElement("div");
     d.className = "ft-error";

@@ -31,6 +31,8 @@ over SFTP with a dual-pane drag & drop browser.
     `F5` copy to the other pane, `F2`/`F6` rename, `F7` new directory,
     `F8`/`Del` delete, `Ctrl+H` hidden files, `Ctrl+R` refresh
   - Live transfer progress, auto-refresh of the destination pane
+  - Transfers tolerate network stalls up to a configurable timeout
+    (Settings → "Transfer stall timeout", default 300 s)
 
 ## Requirements
 

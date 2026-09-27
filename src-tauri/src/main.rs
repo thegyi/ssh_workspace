@@ -198,13 +198,15 @@ async fn sftp_open(
     host_id: String,
     secret: Option<String>,
     jump_secret: Option<String>,
+    timeout_secs: Option<u64>,
 ) -> Result<SftpOpenResult, String> {
     let host = state.store.get(&host_id).ok_or("host not found")?;
     let jump = resolve_jump(&state.store, &host, jump_secret);
     let mgr = state.sftp.clone();
     let known_hosts = state.known_hosts.clone();
+    let stall_secs = timeout_secs.unwrap_or(300).clamp(30, 3600);
     let (session_id, notice, home) = tauri::async_runtime::spawn_blocking(move || {
-        sftp::open(app, mgr, host, secret, jump, &known_hosts)
+        sftp::open(app, mgr, host, secret, jump, &known_hosts, stall_secs)
     })
     .await
     .map_err(|e| e.to_string())??;

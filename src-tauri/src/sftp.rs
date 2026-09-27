@@ -102,6 +102,8 @@ pub struct ConnParams {
     pub secret: Option<String>,
     pub jump: Option<(Host, Option<String>)>,
     pub known_hosts: PathBuf,
+    /// Max seconds a single blocking SFTP call may stall before failing.
+    pub stall_secs: u64,
 }
 
 /// Caps concurrent transfer sessions so a big drop does not trip the
@@ -345,6 +347,7 @@ pub fn open(
     secret: Option<String>,
     jump: Option<(Host, Option<String>)>,
     known_hosts: &Path,
+    stall_secs: u64,
 ) -> Result<(String, Option<String>, String), String> {
     let (sess, notice) = ssh::establish(
         &host,
@@ -371,6 +374,7 @@ pub fn open(
         secret,
         jump,
         known_hosts: known_hosts.to_path_buf(),
+        stall_secs,
     };
     mgr.insert(
         &session_id,
@@ -485,6 +489,14 @@ fn transfer_sftp(conn: &ConnParams, app: &AppHandle) -> Result<Sftp, String> {
         Some(app),
         &conn.known_hosts,
     )?;
+    // In blocking mode libssh2 waits on the socket only until the next
+    // keepalive is due (30s, configured in establish()) — a stalled transfer
+    // then dies with "Timed out waiting on socket" at an arbitrary 0-30s
+    // mark. Drop keepalives on the transfer session so the configured API
+    // timeout alone bounds a stalled call; dead links still error out via
+    // socket disconnects or the timeout itself.
+    sess.set_keepalive(false, 0);
+    sess.set_timeout(u32::try_from(conn.stall_secs.saturating_mul(1000)).unwrap_or(u32::MAX));
     sess.sftp()
         .map_err(|e| format!("sftp subsystem failed: {e}"))
 }
