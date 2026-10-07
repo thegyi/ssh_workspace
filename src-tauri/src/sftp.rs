@@ -545,7 +545,10 @@ pub fn local_list(path: &str) -> Result<ListResult, String> {
     } else {
         expand_tilde(path)
     };
-    let real = p.canonicalize().unwrap_or(p);
+    // dunce::canonicalize avoids the verbatim \\?\ prefix that plain
+    // canonicalize returns on Windows — such paths reject "/" separators
+    // (os error 123) when the frontend joins names onto them.
+    let real = dunce::canonicalize(&p).unwrap_or(p);
     let mut entries = Vec::new();
     for e in fs::read_dir(&real).map_err(|e| format!("cannot list {}: {e}", real.display()))? {
         let e = e.map_err(|e| e.to_string())?;

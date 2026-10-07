@@ -1663,7 +1663,12 @@ function renderEntries(half) {
   const entries = half.entries.filter((e) => half.showHidden || !e.name.startsWith("."));
   half.byPath = new Map(entries.map((e) => [e.path, e]));
   half.listEl.innerHTML = "";
-  if (half.cwd !== "/") {
+  // No ".." at filesystem roots: "/" on unix, "C:\" or a UNC share on Windows.
+  const atRoot =
+    half.cwd === "/" ||
+    /^[A-Za-z]:\\?$/.test(half.cwd) ||
+    /^\\\\[^\\/]+[\\/][^\\/]+$/.test(half.cwd);
+  if (!atRoot) {
     half.listEl.append(entryRow(half, { name: "..", is_dir: true, path: parentPath(half.cwd) }));
   }
   for (const ent of entries) half.listEl.append(entryRow(half, ent));

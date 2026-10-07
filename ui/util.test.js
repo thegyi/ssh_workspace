@@ -16,10 +16,22 @@ test("parentPath", () => {
   assert.equal(parentPath("/a/b/"), "/a"); // trailing slashes stripped first
 });
 
+test("parentPath windows", () => {
+  assert.equal(parentPath("C:\\Users\\t"), "C:\\Users");
+  assert.equal(parentPath("C:\\Users"), "C:\\");
+  assert.equal(parentPath("C:\\"), "C:\\"); // drive root stays
+  assert.equal(parentPath("C:"), "C:\\");
+  assert.equal(parentPath("\\\\srv\\share\\dir"), "\\\\srv\\share");
+  assert.equal(parentPath("\\\\srv\\share"), "\\\\srv\\share"); // share is root
+});
+
 test("joinPath", () => {
   assert.equal(joinPath("/a/b", "c"), "/a/b/c");
   assert.equal(joinPath("/", "c"), "/c");
   assert.equal(joinPath("/a/", "c"), "/a/c");
+  assert.equal(joinPath("C:\\a\\b", "c"), "C:\\a\\b\\c");
+  assert.equal(joinPath("C:\\", "c"), "C:\\c");
+  assert.equal(joinPath("\\\\srv\\share", "f"), "\\\\srv\\share\\f");
 });
 
 test("baseName", () => {
@@ -27,6 +39,8 @@ test("baseName", () => {
   assert.equal(baseName("/a/b/"), "b");
   assert.equal(baseName("file"), "file");
   assert.equal(baseName("/"), "/");
+  assert.equal(baseName("C:\\a\\b\\c.txt"), "c.txt");
+  assert.equal(baseName("C:\\a\\b\\"), "b");
 });
 
 test("fmtBytes", () => {

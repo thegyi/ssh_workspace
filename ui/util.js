@@ -1,18 +1,26 @@
 /* Pure path/format helpers shared by the UI. Dependency-free on purpose so
    the same file is unit-testable under `node --test` (util.test.js). */
 
+/* Remote paths always use "/"; the local pane gets OS-native paths, so on
+   Windows these helpers must accept "\" separators and drive/UNC roots. */
+
 function parentPath(p) {
-  const t = p.replace(/\/+$/, "");
-  const i = t.lastIndexOf("/");
-  return i <= 0 ? "/" : t.slice(0, i);
+  const t = p.replace(/[\\/]+$/, "");
+  const i = Math.max(t.lastIndexOf("/"), t.lastIndexOf("\\"));
+  if (i <= 0) return /^[A-Za-z]:$/.test(t) ? `${t}\\` : "/";
+  const par = t.slice(0, i);
+  if (/^[A-Za-z]:$/.test(par)) return `${par}\\`;
+  if (/^\\\\[^\\/]+$/.test(par)) return t; // a UNC share is already the root
+  return par;
 }
 
 function joinPath(dir, name) {
-  return dir.endsWith("/") ? dir + name : `${dir}/${name}`;
+  const sep = dir.includes("\\") ? "\\" : "/";
+  return /[\\/]$/.test(dir) ? dir + name : `${dir}${sep}${name}`;
 }
 
 function baseName(p) {
-  return p.replace(/\/+$/, "").split("/").pop() || p;
+  return p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
 }
 
 function fmtBytes(n) {
