@@ -822,6 +822,7 @@ async function reconnectSsh(sess) {
   sess.reconnectEl?.remove();
   sess.reconnectEl = null;
   sess.dead = false;
+  sess.lastCwd = null; // new shell: its first cwd report must not be deduped
   sess.dot.className = "dot conn";
   sess.term.write("\r\n\x1b[33m[reconnecting…]\x1b[0m\r\n");
   sess.unlisteners.forEach((u) => u());
@@ -1327,7 +1328,18 @@ function buildFtpUI(sess, remoteHome) {
     const next = remote.el.contains(document.activeElement) ? local : remote;
     next.listEl.focus();
   });
-  remote.refresh(remoteHome);
+  // Start where a live terminal to the same host currently is (cwd-follow
+  // only reacts to real `cd`s, so a late-opened pane would otherwise never
+  // catch up); fall back to the login directory if there is none or it
+  // can't be listed.
+  const termCwd = tabs.find(
+    (t) => t.kind === "term" && !t.dead && t.host.id === sess.host.id && t.lastCwd,
+  )?.lastCwd;
+  if (termCwd) {
+    remote.refresh(termCwd, true).then((ok) => ok || remote.refresh(remoteHome));
+  } else {
+    remote.refresh(remoteHome);
+  }
   local.refresh("");
   // Focus the remote list so keyboard navigation works right away.
   if (sess === activeTab) remote.listEl.focus();
@@ -1420,7 +1432,9 @@ function ftHalf(sess, label, isRemote) {
   // Lets the global tauri://drag-* handlers map a DOM hit to this pane.
   list.ftHalf = half;
 
-  half.refresh = async (p) => {
+  // Resolves true on success; `quiet` suppresses the error toast (for
+  // speculative navigation that has a fallback).
+  half.refresh = async (p, quiet = false) => {
     try {
       const res = isRemote
         ? await invoke("sftp_list", { sessionId: sess.sid, path: p ?? half.cwd })
@@ -1430,8 +1444,10 @@ function ftHalf(sess, label, isRemote) {
       half.entries = res.entries;
       renderEntries(half);
       half.syncStar?.();
+      return true;
     } catch (e) {
-      toast(String(e), true);
+      if (!quiet) toast(String(e), true);
+      return false;
     }
   };
 
@@ -2035,6 +2051,11 @@ function onCwdReport(sess, data) {
   const i = data.indexOf("/", "file://".length);
   if (i < 0) return;
   const path = decodeURIComponent(data.slice(i));
+  // The shell hook re-reports the cwd on every prompt, even when it hasn't
+  // changed. Only follow an actual `cd`; otherwise any prompt redraw in the
+  // terminal would yank the SFTP pane back from where the user browsed to.
+  if (sess.lastCwd === path) return;
+  sess.lastCwd = path;
   for (const t of tabs) {
     const remote = t.ft?.remote;
     if (t.kind === "ftp" && t.host.id === sess.host.id && remote && remote.cwd !== path) {
